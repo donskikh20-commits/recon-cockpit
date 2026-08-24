@@ -1,0 +1,13 @@
+# Local state: cockpit.db holds scan results for real targets
+data/
+*.db
+*.log
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# OS
+.DS_Store

@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReconCockpit</title>
+<style>
+  :root{
+    --bg:#0b0f14; --surface-1:#111722; --surface-2:#172130; --surface-3:#1f2b3d;
+    --border:#1e2836; --border-strong:#33445a;
+    --text-1:#e4ebf2; --text-2:#93a1b4; --text-3:#5b6879;
+    --accent:#37c0d4; --accent-dim:#0f333c; --on-accent:#04181c;
+    --passive:#7f93ad; --passive-bg:#1a2436;
+    --active:#37c0d4; --active-bg:#0f2e36;
+    --exploit:#e5565b; --exploit-bg:#331319;
+    --success:#4fbd87; --success-bg:#0f2b20;
+    --n-domain:#37c0d4; --n-sub:#7f93ad; --n-svc:#59c2a5; --n-file:#d99a3e; --n-find:#e5565b; --n-loot:#9b8cf0;
+    --sev-crit:#e5484d; --sev-high:#e8843c; --sev-med:#e6b03c; --sev-low:#4f8fd6;
+    --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --font-sans:system-ui,-apple-system,"Segoe UI",sans-serif; --radius:8px;
+  }
+  :root[data-theme="light"]{
+    --bg:#eef2f6; --surface-1:#fff; --surface-2:#fff; --surface-3:#e7edf3;
+    --border:#dae1ea; --border-strong:#bcc7d5; --text-1:#111823; --text-2:#4d5b6f; --text-3:#8593a3;
+    --accent:#0e8ba0; --accent-dim:#d3eef2; --on-accent:#fff;
+    --passive:#5f7086; --passive-bg:#e6ebf1; --active:#0e8ba0; --active-bg:#d3eef2;
+    --exploit:#c93b41; --exploit-bg:#fbe6e7; --success:#2f9a68; --success-bg:#e3f4ec;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text-1);font-family:var(--font-sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  .mono{font-family:var(--font-mono)}
+  svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+  button{font-family:var(--font-mono)}
+  ::selection{background:var(--accent);color:var(--on-accent)}
+  header{display:flex;align-items:center;gap:12px;padding:9px 16px;background:var(--surface-1);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:30;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-weight:600}
+  .logo{width:22px;height:22px;border-radius:6px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-family:var(--font-mono);font-weight:700;font-size:13px}
+  .eng{font-family:var(--font-mono);font-size:12.5px;color:var(--text-2)} .eng b{color:var(--text-1)}
+  select.target{font-family:var(--font-mono);font-size:12.5px;color:var(--text-1);background:var(--surface-2);border:1px solid var(--border-strong);border-radius:var(--radius);padding:6px 26px 6px 10px;cursor:pointer;-webkit-appearance:none;appearance:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2393a1b4' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center}
+  .scope{font-family:var(--font-mono);font-size:11.5px;color:var(--success);padding:5px 9px;background:var(--success-bg);border-radius:var(--radius);display:flex;align-items:center;gap:6px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .spacer{flex:1}
+  .tgl{display:flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:12px;color:var(--text-2);background:none;border:1px solid var(--border);border-radius:var(--radius);padding:6px 10px;cursor:pointer}
+  .tgl:hover{color:var(--text-1);border-color:var(--border-strong)} .tgl.on{color:var(--accent);border-color:var(--accent);background:var(--accent-dim)}
+  .iconbtn{background:none;border:1px solid var(--border);color:var(--text-2);width:32px;height:32px;border-radius:var(--radius);cursor:pointer;display:grid;place-items:center}
+  .iconbtn:hover{color:var(--text-1);border-color:var(--border-strong)}
+  nav{display:flex;gap:2px;padding:0 14px;background:var(--surface-1);border-bottom:1px solid var(--border);position:sticky;top:51px;z-index:20;flex-wrap:wrap}
+  .tab{font-family:var(--font-mono);font-size:13px;color:var(--text-2);padding:11px 15px;cursor:pointer;border-bottom:2px solid transparent;display:flex;align-items:center;gap:7px}
+  .tab:hover{color:var(--text-1)} .tab.on{color:var(--accent);border-bottom-color:var(--accent)}
+  .tab .cnt{color:var(--text-3);font-size:11px;background:var(--surface-3);padding:0 6px;border-radius:20px}
+  main{padding:16px} .view{display:none} .view.on{display:block}
+  .graphwrap{display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:14px}
+  .gcanvas{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;position:relative;overflow:hidden}
+  .legend{position:absolute;top:10px;left:10px;display:flex;flex-wrap:wrap;gap:5px;max-width:70%}
+  .lg{font-family:var(--font-mono);font-size:10.5px;color:var(--text-2);background:var(--surface-2);border:1px solid var(--border);border-radius:20px;padding:3px 9px 3px 6px;display:flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+  .lg.off{opacity:.4} .lg .d{width:8px;height:8px;border-radius:50%}
+  #svg{display:block;width:100%;height:460px;touch-action:none}
+  #svg text{font-family:var(--font-mono);font-size:10px;fill:var(--text-2)}
+  #svg .node circle{cursor:grab;stroke:var(--bg);stroke-width:2}
+  #svg .node.sel circle{stroke:var(--accent);stroke-width:2.5}
+  #svg line{stroke:var(--border-strong);stroke-width:1.3}
+  .inspector{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:14px;align-self:start;min-height:120px}
+  .insp-type{font-family:var(--font-mono);font-size:11px;letter-spacing:.5px;text-transform:uppercase;display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:20px;margin-bottom:10px}
+  .insp-name{font-family:var(--font-mono);font-size:15px;color:var(--text-1);margin:0 0 12px;word-break:break-all}
+  .kv{display:grid;grid-template-columns:74px 1fr;gap:5px 10px;font-family:var(--font-mono);font-size:12px}
+  .kv .k{color:var(--text-3)} .kv .v{color:var(--text-1);word-break:break-all}
+  .board{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px}
+  .lane{flex:0 0 216px;display:flex;flex-direction:column;gap:8px}
+  .lane-h{display:flex;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:12px;padding:0 2px 2px}
+  .lane-h .nm{display:flex;align-items:center;gap:7px;color:var(--text-1)} .tier{width:7px;height:7px;border-radius:2px} .n{color:var(--text-3)}
+  .card{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:9px 11px}
+  .card:hover{border-color:var(--border-strong)}
+  .card .ct{font-family:var(--font-mono);font-size:12.5px;color:var(--text-1);display:flex;gap:7px;align-items:center}
+  .card .cs{font-size:11.5px;color:var(--text-2);margin-top:3px;font-family:var(--font-mono);word-break:break-all}
+  .card .meta{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}
+  .card.locked{opacity:.6;border-style:dashed}
+  .pill{font-family:var(--font-mono);font-size:10.5px;padding:2px 7px;border-radius:20px}
+  .pill.passive{background:var(--passive-bg);color:var(--passive)} .pill.active{background:var(--active-bg);color:var(--active)}
+  .pill.exploit{background:var(--exploit-bg);color:var(--exploit)} .pill.ok{background:var(--success-bg);color:var(--success)}
+  .pill.ghost{background:var(--surface-3);color:var(--text-2)}
+  .sev{font-family:var(--font-mono);font-size:10.5px;padding:2px 7px;border-radius:6px;font-weight:600}
+  .lane-add{font-family:var(--font-mono);font-size:11.5px;color:var(--text-3);border:1px dashed var(--border);border-radius:8px;padding:7px;text-align:center}
+  .tblwrap{overflow-x:auto;border:1px solid var(--border);border-radius:12px}
+  table.dt{width:100%;border-collapse:collapse;font-family:var(--font-mono);font-size:12.5px}
+  table.dt th{text-align:left;color:var(--text-3);font-weight:400;font-size:11px;letter-spacing:.5px;text-transform:uppercase;padding:10px 12px;background:var(--surface-1);border-bottom:1px solid var(--border)}
+  table.dt td{padding:10px 12px;border-bottom:1px solid var(--border);color:var(--text-1)}
+  table.dt tr:last-child td{border-bottom:none} table.dt tr:hover td{background:var(--surface-1)} .loc{color:var(--text-2)}
+  .mini{font-family:var(--font-mono);font-size:11px;padding:4px 9px;border-radius:6px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text-1);cursor:pointer}
+  .mini:hover{border-color:var(--accent);color:var(--accent)} .mini.on{background:var(--accent-dim);color:var(--accent);border-color:var(--accent)}
+  .tl{font-family:var(--font-mono);font-size:12.5px;max-width:680px}
+  .tlrow{display:grid;grid-template-columns:150px 14px 1fr;gap:10px;align-items:start;padding:6px 0}
+  .tlrow .tm{color:var(--text-3)} .tlrow .tk{width:9px;height:9px;border-radius:50%;margin-top:5px;background:var(--text-3)}
+  .tlrow.ok .tk{background:var(--success)} .tlrow.warn .tk{background:var(--accent)} .tlrow.find .tk{background:var(--sev-high)} .tlrow.error .tk{background:var(--exploit)}
+  .drawer{position:fixed;background:var(--surface-1);z-index:40;transition:transform .22s ease;box-shadow:0 0 40px rgba(0,0,0,.35)}
+  .drawer .dh{display:flex;align-items:center;justify-content:space-between;padding:12px 15px;border-bottom:1px solid var(--border);font-family:var(--font-mono);font-size:12px;color:var(--text-2)}
+  .drawer .db{padding:14px 15px;overflow-y:auto}
+  .dw-left{top:0;left:0;bottom:0;width:300px;border-right:1px solid var(--border);transform:translateX(-100%)} .dw-left.open{transform:none}
+  .dw-right{top:0;right:0;bottom:0;width:346px;border-left:1px solid var(--border);transform:translateX(100%)} .dw-right.open{transform:none}
+  .dw-bottom{left:0;right:0;bottom:0;height:260px;border-top:1px solid var(--border);transform:translateY(100%)} .dw-bottom.open{transform:none}
+  .dw-bottom .db{height:calc(100% - 45px)}
+  .backdrop{position:fixed;inset:0;background:rgba(4,7,11,.5);z-index:35;opacity:0;pointer-events:none;transition:opacity .2s}
+  .backdrop.on{opacity:1;pointer-events:auto}
+  .label{font-family:var(--font-mono);font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--text-3);margin:0 0 9px}
+  .var{display:grid;grid-template-columns:74px 1fr;align-items:center;gap:8px;margin-bottom:6px}
+  .var .k{font-family:var(--font-mono);font-size:12px;color:var(--accent)}
+  .var input{font-family:var(--font-mono);font-size:12px;color:var(--text-1);background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:5px 8px;width:100%}
+  .var input:focus{outline:none;border-color:var(--accent)}
+  .scoped{font-size:10px;color:var(--text-3);margin:12px 0 6px;font-family:var(--font-mono);border-top:1px solid var(--border);padding-top:10px}
+  .sug{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:11px 12px;margin-bottom:9px}
+  .sug .sh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .sug .stt{font-family:var(--font-mono);font-size:12.5px;color:var(--text-1)}
+  .sug .rat{font-size:11px;color:var(--text-2);margin:6px 0 8px}
+  .cmd{font-family:var(--font-mono);font-size:11.5px;color:var(--text-2);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:7px 9px;overflow-x:auto;white-space:nowrap}
+  .sug.lead{background:transparent;border-style:dashed;opacity:.9}
+  .nexthint{font-family:var(--font-mono);font-size:10.5px;color:var(--text-3);margin:6px 0 2px}
+  .acts{display:flex;gap:7px;margin-top:9px;align-items:center}
+  .btn{font-family:var(--font-mono);font-size:11.5px;padding:6px 11px;border-radius:6px;cursor:pointer;border:1px solid var(--border-strong);background:var(--surface-3);color:var(--text-1)}
+  .btn:hover{border-color:var(--accent)} .btn.run{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+  .btn.approve{background:var(--exploit-bg);color:var(--exploit);border-color:var(--exploit)} .btn.ghost{background:none;color:var(--text-2)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .warnmsg{font-size:11px;color:var(--exploit)}
+  .clog{font-family:var(--font-mono);font-size:11.5px;line-height:1.7;color:#c3ccd9;white-space:pre-wrap;word-break:break-all}
+  .clog .g{color:var(--success)} .clog .a{color:var(--accent)} .clog .r{color:var(--exploit)} .clog .p{color:#5f6b7e}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(160%);background:var(--surface-3);border:1px solid var(--border-strong);color:var(--text-1);font-family:var(--font-mono);font-size:12.5px;padding:10px 16px;border-radius:8px;transition:transform .25s;z-index:60}
+  .toast.show{transform:translateX(-50%) translateY(0)}
+  .empty{color:var(--text-3);font-family:var(--font-mono);font-size:12px;padding:10px 2px}
+  .modal-bg{position:fixed;inset:0;background:rgba(4,7,11,.6);z-index:50;display:none;align-items:center;justify-content:center}
+  .modal-bg.on{display:flex}
+  .modal{background:var(--surface-1);border:1px solid var(--border-strong);border-radius:12px;width:430px;max-width:92vw;padding:18px}
+  .modal h3{font-family:var(--font-mono);font-size:15px;margin:0 0 6px;color:var(--text-1)}
+  .modal label{font-family:var(--font-mono);font-size:11px;color:var(--text-3);display:block;margin:13px 0 5px}
+  .modal input,.modal textarea{width:100%;font-family:var(--font-mono);font-size:12.5px;color:var(--text-1);background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:8px 10px}
+  .modal input:focus,.modal textarea:focus{outline:none;border-color:var(--accent)}
+  .modal textarea{resize:vertical;min-height:56px}
+  .modal .mrow{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+  .addrow{display:flex;gap:8px;margin-bottom:12px;max-width:480px}
+  .addrow input{flex:1;font-family:var(--font-mono);font-size:12.5px;color:var(--text-1);background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:7px 10px}
+  .addrow input:focus{outline:none;border-color:var(--accent)}
+  .addbox{margin-top:6px}
+  .addbox input,.addbox select{font-family:var(--font-mono);font-size:12px;color:var(--text-1);background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:5px 8px}
+  .addbox input:focus,.addbox select:focus{outline:none;border-color:var(--accent)}
+  table.dt .fstatus{cursor:pointer;border:1px dashed transparent} table.dt .fstatus:hover{border-color:var(--border-strong)}
+  @media (max-width:820px){.graphwrap{grid-template-columns:1fr}}
+</style></head><body>
+
+<header>
+  <div class="brand"><span class="logo">R</span>ReconCockpit</div>
+  <span class="eng mono">eng:</span>
+  <select class="target" id="engsel" aria-label="Engagement"></select>
+  <button class="iconbtn" id="neweng" aria-label="New engagement" title="New engagement"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <span class="eng mono">target:</span>
+  <select class="target" id="target" aria-label="Active target"></select>
+  <span class="scope mono" id="scope"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span id="scopetext">scope</span></span>
+  <div class="spacer"></div>
+  <button class="tgl" id="t-vars"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>vars</button>
+  <button class="tgl on" id="t-copilot"><svg class="i" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 4 10c-1 1-1 2-1 3H9c0-1 0-2-1-3a6 6 0 0 1 4-10z"/></svg>co-pilot</button>
+  <button class="tgl" id="t-console"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 10l2 2-2 2M13 14h3"/></svg>console</button>
+  <button class="iconbtn" id="theme" aria-label="Toggle theme"><svg class="i" viewBox="0 0 24 24"><path d="M21 12.8A8 8 0 1 1 11.2 3 6 6 0 0 0 21 12.8z"/></svg></button>
+</header>
+
+<nav>
+  <div class="tab on" data-v="graph">Graph</div>
+  <div class="tab" data-v="board">Board</div>
+  <div class="tab" data-v="assets">Assets<span class="cnt" id="c-assets"></span></div>
+  <div class="tab" data-v="findings">Findings<span class="cnt" id="c-find"></span></div>
+  <div class="tab" data-v="timeline">Timeline</div>
+</nav>
+
+<main>
+  <div class="view on" data-view="graph">
+    <div class="graphwrap">
+      <div class="gcanvas"><div class="legend" id="legend"></div>
+        <svg id="svg" viewBox="0 0 760 460" preserveAspectRatio="xMidYMid meet"></svg></div>
+      <div class="inspector" id="inspector"><div class="empty">Click a node to inspect.</div></div>
+    </div>
+  </div>
+  <div class="view" data-view="board"><div class="board" id="board"></div></div>
+  <div class="view" data-view="assets">
+    <div class="addrow"><input id="new-asset" placeholder="add target — sub.acme.corp or 203.0.113.5"><button class="btn run" id="add-asset-btn">Add target</button></div>
+    <div class="tblwrap"><table class="dt" id="assets-tbl"></table></div>
+  </div>
+  <div class="view" data-view="findings"><div class="tblwrap"><table class="dt" id="find-tbl"></table></div></div>
+  <div class="view" data-view="timeline"><div class="tl" id="timeline"></div></div>
+</main>
+
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer dw-left" id="d-vars">
+  <div class="dh"><span>session vars · <span class="mono" id="vars-ctx" style="color:var(--accent)"></span></span><button class="iconbtn" data-close style="width:26px;height:26px"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="db" id="vars-body"></div>
+</aside>
+<aside class="drawer dw-right open" id="d-copilot">
+  <div class="dh"><span>next steps · co-pilot</span><button class="iconbtn" data-close style="width:26px;height:26px"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="db" id="copilot-body"></div>
+</aside>
+<aside class="drawer dw-bottom" id="d-console">
+  <div class="dh"><span class="mono" id="console-title">console — idle</span><button class="iconbtn" data-close style="width:26px;height:26px"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="db"><div class="clog" id="clog"><span class="p">Waiting for a run…</span></div></div>
+</aside>
+<div class="modal-bg" id="modal-bg"><div class="modal">
+  <h3>New engagement</h3>
+  <div class="empty" style="padding:0">Only test authorized targets — the scope guard blocks everything else.</div>
+  <label>name</label><input id="m-name" placeholder="acme-external">
+  <label>targets — one per line, domain or IP</label><textarea id="m-targets" placeholder="acme.corp
+203.0.113.10"></textarea>
+  <label>scope — optional, one per line; derived from targets if empty</label><textarea id="m-scope" placeholder="*.acme.corp
+203.0.113.0/24"></textarea>
+  <div class="mrow"><button class="btn ghost" id="m-cancel">Cancel</button><button class="btn run" id="m-create">Create</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s), root=document.documentElement;
+let ENG=null, ACTIVE=null, WS=null, GRAPH=null, POS={};
+const NT={domain:{c:'var(--n-domain)',r:15,label:'domain / host'},sub:{c:'var(--n-sub)',r:9,label:'subdomain'},
+  svc:{c:'var(--n-svc)',r:10,label:'service / port'},file:{c:'var(--n-file)',r:9,label:'harvest file'},
+  find:{c:'var(--n-find)',r:11,label:'finding'},loot:{c:'var(--n-loot)',r:9,label:'loot / cred'}};
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+// data layer: route the old REST paths straight to the pywebview Python bridge (no server)
+const A=()=>window.pywebview.api;
+async function j(p){
+  let m;
+  if(p==='/api/engagements') return A().engagements();
+  if(m=p.match(/^\/api\/engagement\/(\d+)$/)) return A().engagement(+m[1]);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/assets$/)) return A().assets(+m[1]);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/vars\?asset_id=(.*)$/)) return A().vars(+m[1], m[2]?+m[2]:null);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/services\?asset_id=(.*)$/)) return A().services(+m[1], m[2]?+m[2]:null);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/findings$/)) return A().findings(+m[1]);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/timeline$/)) return A().timeline(+m[1]);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/graph$/)) return A().graph(+m[1]);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/suggestions\?asset_id=(.*)$/)) return A().suggestions(+m[1], m[2]?+m[2]:null);
+  throw new Error('no route '+p);
+}
+async function post(p,b){
+  let m;
+  if(p==='/api/engagements') return A().create_engagement(b);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/active$/)) return A().set_active(+m[1], b.asset_id);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/vars\/set$/)) return A().set_var(+m[1], b);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/assets$/)) return A().add_asset(+m[1], b.value);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/finding$/)) return A().update_finding(+m[1], b);
+  if(m=p.match(/^\/api\/engagement\/(\d+)\/run$/)) return A().run_step(+m[1], b.step_id, b.asset_id, !!b.approve);
+  throw new Error('no route '+p);
+}
+let tmr; function say(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tmr);tmr=setTimeout(()=>t.classList.remove('show'),2200);}
+
+// ── boot ─────────────────────────────────────────────
+async function loadEngagements(pick){
+  const engs=await j('/api/engagements');
+  const s=$('#engsel');
+  s.innerHTML=engs.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('');
+  if(!engs.length){$('#scopetext').textContent='no engagement — create one';$('#copilot-body').innerHTML='<div class="empty">Create an engagement to begin (+ button).</div>';return;}
+  const id=pick||engs[0].id; s.value=id; await selectEngagement(+id);
+}
+async function selectEngagement(id){
+  ENG=id;
+  const e=await j('/api/engagement/'+ENG); ACTIVE=e.active_asset_id;
+  $('#scopetext').textContent='scope · '+e.scope.map(x=>x.value).join(', ');
+  svgBuilt=false; POS={};
+  await refresh(true);
+}
+$('#engsel').onchange=e=>selectEngagement(+e.target.value);
+$('#neweng').onclick=()=>$('#modal-bg').classList.add('on');
+$('#m-cancel').onclick=()=>$('#modal-bg').classList.remove('on');
+$('#m-create').onclick=async()=>{
+  const name=$('#m-name').value.trim(); if(!name){say('name required');return;}
+  const targets=$('#m-targets').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const scope=$('#m-scope').value.split('\n').map(s=>s.trim()).filter(Boolean)
+    .map(v=>({kind:v.includes('/')?'cidr':(/^\d+\.\d+\.\d+\.\d+$/.test(v)?'ip':'domain'),value:v}));
+  const r=await post('/api/engagements',{name,targets,scope});
+  if(r.error){say(r.error);return;}
+  $('#modal-bg').classList.remove('on');['#m-name','#m-targets','#m-scope'].forEach(s=>$(s).value='');
+  await loadEngagements(r.id); say('engagement created');
+};
+$('#add-asset-btn').onclick=async()=>{const v=$('#new-asset').value.trim();if(!v)return;
+  await post(`/api/engagement/${ENG}/assets`,{value:v});$('#new-asset').value='';say('target added');await refresh(true);};
+$('#new-asset').addEventListener('keydown',e=>{if(e.key==='Enter')$('#add-asset-btn').click();});
+async function boot(){ await loadEngagements(); }
+async function refresh(rebuildGraph){
+  const q='?asset_id='+(ACTIVE||'');
+  const [assets,vars,services,findings,timeline,graph,sugg,leads]=await Promise.all([
+    j(`/api/engagement/${ENG}/assets`), j(`/api/engagement/${ENG}/vars`+q),
+    j(`/api/engagement/${ENG}/services`+q), j(`/api/engagement/${ENG}/findings`),
+    j(`/api/engagement/${ENG}/timeline`), j(`/api/engagement/${ENG}/graph`),
+    j(`/api/engagement/${ENG}/suggestions`+q),
+    (A().leads?A().leads(ENG, ACTIVE||null):Promise.resolve([]))]);
+  renderTarget(assets); renderVars(vars); renderBoard(services,findings,assets,sugg);
+  renderAssets(assets); renderFindings(findings); renderTimeline(timeline); renderCopilot(sugg,leads);
+  GRAPH=graph; if(rebuildGraph||!svgBuilt) buildGraph(graph);
+}
+
+// ── header / target ──────────────────────────────────
+function renderTarget(assets){
+  const sel=$('#target'); sel.innerHTML='';
+  assets.forEach(a=>{const o=document.createElement('option');o.value=a.id;o.textContent=a.value+(a.active?'  ●':'');
+    if(a.id===ACTIVE)o.selected=true;sel.append(o);});
+  $('#vars-ctx').textContent=(assets.find(a=>a.id===ACTIVE)||{}).value||'';
+}
+$('#target').onchange=async e=>{const aid=+e.target.value;await post(`/api/engagement/${ENG}/active`,{asset_id:aid});
+  ACTIVE=aid;say('active target → '+e.target.selectedOptions[0].textContent.replace(' ●',''));await refresh(false);};
+
+// ── vars ─────────────────────────────────────────────
+function renderVars(vars){
+  const groups={target:[],global:[],loot:[]}; vars.forEach(v=>(groups[v.scope]||groups.target).push(v));
+  const titles={target:'per-target (switches with dropdown)',global:'engagement-global (shared)',loot:'loot (found, reusable)'};
+  let h='';
+  for(const g of ['target','global','loot']){
+    h+=`<p class="scoped" ${g==='target'?'style="border:none;margin-top:0;padding-top:0"':''}>${titles[g]}</p>`;
+    if(!groups[g].length) h+='<div class="empty">—</div>';
+    groups[g].forEach(v=>{h+=`<div class="var"><span class="k">$${esc(v.key)}</span>
+      <input data-scope="${g}" data-key="${esc(v.key)}" value="${esc(v.value)}" placeholder="— not set —"></div>`;});
+  }
+  h+=`<p class="scoped">add variable</p><div class="addbox">
+    <div style="display:flex;gap:6px"><input id="nv-key" placeholder="PARAMURL" style="flex:1;text-transform:uppercase"><input id="nv-val" placeholder="value" style="flex:1.4"></div>
+    <div style="display:flex;gap:6px;margin-top:6px"><select id="nv-scope" style="flex:1"><option value="target">target</option><option value="global">global</option><option value="loot">loot</option></select><button class="btn run" id="nv-add">Add</button></div></div>`;
+  $('#vars-body').innerHTML=h;
+  $('#vars-body').querySelectorAll('input[data-key]').forEach(inp=>{
+    inp.onkeydown=e=>{if(e.key==='Enter')inp.blur();};
+    inp.onblur=async()=>{await post(`/api/engagement/${ENG}/vars/set`,
+      {scope:inp.dataset.scope,key:inp.dataset.key,value:inp.value,asset_id:ACTIVE});
+      say('$'+inp.dataset.key+' saved');await refresh(false);};
+  });
+  $('#nv-add').onclick=async()=>{const k=$('#nv-key').value.trim();if(!k)return;
+    await post(`/api/engagement/${ENG}/vars/set`,{key:k,value:$('#nv-val').value,scope:$('#nv-scope').value,asset_id:ACTIVE});
+    say('$'+k.toUpperCase()+' set');await refresh(false);};
+}
+
+// ── board ────────────────────────────────────────────
+const SEVBG={Critical:['var(--exploit-bg)','var(--sev-crit)'],High:['var(--exploit-bg)','var(--sev-high)'],
+  Medium:['var(--active-bg)','var(--sev-med)'],Low:['var(--active-bg)','var(--sev-low)'],Info:['var(--surface-3)','var(--text-2)']};
+const SEVSHORT={Critical:'CRIT',High:'HIGH',Medium:'MED',Low:'LOW',Info:'INFO'};
+function sevChip(s){const[b,c]=SEVBG[s]||SEVBG.Info;return `<span class="sev" style="background:${b};color:${c}">${SEVSHORT[s]||'INFO'}</span>`;}
+function card(title,sub,meta){return `<div class="card"><div class="ct">${esc(title)}</div>${sub?`<div class="cs">${esc(sub)}</div>`:''}${meta?`<div class="meta">${meta}</div>`:''}</div>`;}
+function renderBoard(services,findings,assets,sugg){
+  const subs=assets.filter(a=>a.kind==='subdomain');
+  const recon=[];
+  const host=assets.find(a=>a.id===ACTIVE)||assets[0];
+  if(host) recon.push(card('host · '+host.value,host.status,'<span class="pill passive">'+esc(host.source||'-')+'</span>'));
+  if(subs.length) recon.push(card(subs.length+' subdomains',subs.slice(0,4).map(s=>s.value.split('.')[0]).join(', '),'<span class="pill passive">subfinder</span>'));
+  const scan=services.map(s=>card(`${s.port}/${s.proto} · ${s.name||'?'}`,[s.product,s.version].filter(Boolean).join(' '),'<span class="pill active">nmap</span>'));
+  const web=findings.map(f=>card(f.title,f.location,`<span class="pill ghost">${esc(f.tool||'-')}</span>${sevChip(f.severity)}`));
+  const expl=sugg.filter(s=>s.tier==='exploit').map(s=>`<div class="card locked"><div class="ct">${esc(s.id)}</div><div class="cs">${esc(s.title)}</div><div class="meta"><span class="pill exploit">needs approval</span></div></div>`);
+  const lanes=[['Recon','var(--passive)',recon],['Scan & Enum','var(--active)',scan],
+    ['Web vulns','var(--sev-high)',web],['Exploitation','var(--exploit)',expl],
+    ['Report','var(--text-3)',[`<div class="lane-add">${findings.length} findings → report</div>`]]];
+  $('#board').innerHTML=lanes.map(([nm,col,items])=>`<div class="lane">
+    <div class="lane-h"><span class="nm"><span class="tier" style="background:${col}"></span>${nm}</span><span class="n">${items.length}</span></div>
+    ${items.length?items.join(''):'<div class="lane-add">—</div>'}</div>`).join('');
+}
+
+// ── assets / findings / timeline ─────────────────────
+function renderAssets(assets){
+  $('#c-assets').textContent=assets.length;
+  $('#assets-tbl').innerHTML='<thead><tr><th>asset</th><th>type</th><th>source</th><th>status</th><th></th></tr></thead><tbody>'+
+    assets.map(a=>`<tr><td>${esc(a.value)}</td><td>${esc(a.kind)}</td><td class="loc">${esc(a.source||'-')}</td>
+      <td>${a.status==='out-of-scope'?'<span class="pill ghost">out-of-scope</span>':a.status==='scanning'?'<span class="pill active">scanning</span>':'<span class="pill ok">'+esc(a.status)+'</span>'}</td>
+      <td>${a.active?'<button class="mini on">active</button>':`<button class="mini" data-set="${a.id}">set active</button>`}</td></tr>`).join('')+'</tbody>';
+  $('#assets-tbl').querySelectorAll('[data-set]').forEach(b=>b.onclick=async()=>{
+    await post(`/api/engagement/${ENG}/active`,{asset_id:+b.dataset.set});ACTIVE=+b.dataset.set;await refresh(false);});
+}
+const FSTATUS=['open','confirmed','reported','fixed'];
+function renderFindings(f){
+  $('#c-find').textContent=f.length;
+  $('#find-tbl').innerHTML='<thead><tr><th>severity</th><th>finding</th><th>location</th><th>tool</th><th>status</th></tr></thead><tbody>'+
+    (f.length?f.map(x=>`<tr><td>${sevChip(x.severity)}</td><td>${esc(x.title)}</td><td class="loc">${esc(x.location||'-')}</td><td>${esc(x.tool||'-')}</td>
+      <td><span class="pill ghost fstatus" data-t="${esc(x.title)}" data-l="${esc(x.location||'')}" data-s="${esc(x.status||'open')}" title="click to cycle status">${esc(x.status||'open')}</span></td></tr>`).join(''):'<tr><td colspan="5" class="empty">No findings yet. Run a scan from the co-pilot.</td></tr>')+'</tbody>';
+  $('#find-tbl').querySelectorAll('.fstatus').forEach(el=>el.onclick=async()=>{
+    const next=FSTATUS[(FSTATUS.indexOf(el.dataset.s)+1)%FSTATUS.length];
+    await post(`/api/engagement/${ENG}/finding`,{title:el.dataset.t,location:el.dataset.l,status:next});
+    say('status → '+next);await refresh(false);});
+}
+function renderTimeline(t){
+  $('#timeline').innerHTML=t.length?t.map(r=>`<div class="tlrow ${esc(r.kind)}"><span class="tm">${esc((r.ts||'').replace('T',' ').replace('+00:00','Z'))}</span><span class="tk"></span><span class="tx">${esc(r.message)}</span></div>`).join(''):'<div class="empty">No events yet.</div>';
+}
+
+// ── co-pilot ─────────────────────────────────────────
+function leadCard(l){
+  return `<div class="sug lead"><div class="sh"><span class="stt">${esc(l.title||l.label)}</span>
+    <span class="pill ghost">lead${l.note?' · '+esc(l.note):''}</span></div>
+    <div class="rat">${esc(l.rationale||'')}</div></div>`;
+}
+function renderCopilot(sugg,leads){
+  leads=leads||[];
+  if(!sugg.length && !leads.length){$('#copilot-body').innerHTML='<div class="empty">No steps available. Set $DOMAIN or $IP to begin.</div>';return;}
+  let h=sugg.map(s=>{
+    const tier=`<span class="pill ${s.tier}">${s.tier}</span>`;
+    const nxt=(s.then&&s.then.length)?`<div class="nexthint">→ next: ${s.then.map(esc).join(', ')}</div>`:'';
+    let act;
+    if(!s.ok) act=`<button class="btn" disabled>Run</button><span class="warnmsg">${esc(s.reason||'blocked')}</span>`;
+    else if(s.needs_approval) act=`<button class="btn approve" data-run="${s.id}" data-appr="1">Approve &amp; run</button><button class="btn ghost" data-copy="${esc(s.cmd)}">Copy</button>`;
+    else act=`<button class="btn run" data-run="${s.id}">Run</button><button class="btn ghost" data-copy="${esc(s.cmd)}">Copy</button>`;
+    return `<div class="sug"><div class="sh"><span class="stt">${esc(s.title)}</span>${tier}</div>
+      <div class="rat">${esc(s.rationale||'')}</div><div class="cmd">${esc(s.cmd)}</div>${nxt}<div class="acts">${act}</div></div>`;
+  }).join('');
+  if(leads.length) h+=`<p class="scoped">leads — where to dig next (from the vault)</p>`+leads.map(leadCard).join('');
+  $('#copilot-body').innerHTML=h||'<div class="empty">No steps available.</div>';
+  $('#copilot-body').querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>runStep(b.dataset.run,!!b.dataset.appr));
+  $('#copilot-body').querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy);say('command copied');});
+}
+async function runStep(stepId,approve){
+  openConsole(); clog('<span class="a">▶ '+stepId+(approve?' (approved)':'')+'</span>',true);
+  $('#console-title').textContent='▶ '+stepId+' — running';
+  const r=await post(`/api/engagement/${ENG}/run`,{step_id:stepId,asset_id:ACTIVE,approve});
+  if(r.status==='blocked') clog('<span class="r">blocked: '+esc(r.reason)+'</span>');
+  else if(r.status==='awaiting_approval') clog('<span class="a">awaiting approval — click Approve</span>');
+  else clog('<span class="'+(r.status==='done'?'g':'r')+'">— '+stepId+' '+r.status+(r.exit_code!=null?' (exit '+r.exit_code+')':'')+'</span>');
+  $('#console-title').textContent=stepId+' — '+r.status;
+  say(stepId+' → '+r.status); await refresh(true);
+}
+
+// ── graph (force sim) ────────────────────────────────
+let svgBuilt=false, drag=null, NODES=[], LINKS=[], hidden=new Set(), lastSig='', selectedId=null;
+let simRunning=false, cool=0;
+const SVGNS='http://www.w3.org/2000/svg', svg=$('#svg'), W=760,H=460;
+const gL=document.createElementNS(SVGNS,'g'), gN=document.createElementNS(SVGNS,'g'); svg.append(gL,gN);
+function kick(){cool=0; if(!simRunning){simRunning=true; requestAnimationFrame(tick);}}
+function buildGraph(g){
+  const sig=g.nodes.map(n=>n.id+':'+(n.av||0)).sort().join('|')+'#'+g.links.length;
+  if(sig===lastSig && svgBuilt) return;   // graph unchanged → no teardown, no flicker
+  lastSig=sig;
+  gL.innerHTML='';gN.innerHTML='';NODES=g.nodes.map(n=>({...n}));LINKS=g.links.filter(([a,b])=>g.nodes.find(n=>n.id===a)&&g.nodes.find(n=>n.id===b));
+  const byId=Object.fromEntries(NODES.map((n,i)=>[n.id,i]));
+  NODES.forEach((n,i)=>{const p=POS[n.id];n.x=p?p.x:W/2+Math.cos(i)*160+(i%3)*18;n.y=p?p.y:H/2+Math.sin(i*1.3)*130;n.vx=0;n.vy=0;});
+  LINKS.forEach(()=>gL.append(document.createElementNS(SVGNS,'line')));
+  NODES.forEach((n,i)=>{const gg=document.createElementNS(SVGNS,'g');gg.setAttribute('class','node');
+    const c=document.createElementNS(SVGNS,'circle');c.setAttribute('r',(NT[n.t]||NT.file).r);c.setAttribute('fill',(NT[n.t]||NT.file).c);
+    const tx=document.createElementNS(SVGNS,'text');tx.setAttribute('text-anchor','middle');tx.setAttribute('dy',(NT[n.t]||NT.file).r+12);tx.textContent=n.id;
+    gg.append(c,tx);
+    if(n.av>0){const rr=(NT[n.t]||NT.file).r;const b=document.createElementNS(SVGNS,'circle');b.setAttribute('r',4);b.setAttribute('cx',rr*0.72);b.setAttribute('cy',-rr*0.72);b.setAttribute('fill','var(--accent)');b.setAttribute('stroke','var(--bg)');b.setAttribute('stroke-width','1.5');gg.append(b);}
+    gN.append(gg);gg.addEventListener('pointerdown',e=>startDrag(e,i));gg.addEventListener('click',()=>selectNode(i));});
+  window._byId=byId; svgBuilt=true; renderLegend();
+  const si=selectedId?NODES.findIndex(n=>n.id===selectedId):-1;
+  if(NODES.length) selectNode(si>=0?si:0);
+  kick();
+}
+function tick(){
+  const byId=window._byId||{};
+  for(let i=0;i<NODES.length;i++){const a=NODES[i];if(hidden.has(a.t))continue;
+    a.vx+=(W/2-a.x)*0.0015;a.vy+=(H/2-a.y)*0.0015;
+    for(let k=0;k<NODES.length;k++){if(i===k||hidden.has(NODES[k].t))continue;const b=NODES[k];let dx=a.x-b.x,dy=a.y-b.y,d2=dx*dx+dy*dy||1,f=2400/d2;a.vx+=dx*f*0.02;a.vy+=dy*f*0.02;}}
+  LINKS.forEach(([s,t])=>{const a=NODES[byId[s]],b=NODES[byId[t]];if(!a||!b||hidden.has(a.t)||hidden.has(b.t))return;let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,f=(d-96)*0.01;a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f;});
+  let mv=0;
+  NODES.forEach(n=>{if(n===drag)return;n.vx*=0.86;n.vy*=0.86;n.x+=n.vx;n.y+=n.vy;n.x=Math.max(24,Math.min(W-24,n.x));n.y=Math.max(20,Math.min(H-28,n.y));POS[n.id]={x:n.x,y:n.y};mv+=Math.abs(n.vx)+Math.abs(n.vy);});
+  LINKS.forEach(([s,t],k)=>{const a=NODES[byId[s]],b=NODES[byId[t]],ln=gL.children[k];if(!ln)return;const hid=!a||!b||hidden.has(a.t)||hidden.has(b.t);ln.style.display=hid?'none':'';if(a&&b){ln.setAttribute('x1',a.x);ln.setAttribute('y1',a.y);ln.setAttribute('x2',b.x);ln.setAttribute('y2',b.y);}});
+  Array.from(gN.children).forEach((gg,i)=>{gg.style.display=hidden.has(NODES[i].t)?'none':'';gg.setAttribute('transform',`translate(${NODES[i].x},${NODES[i].y})`);});
+  if(drag||mv>0.5){cool=0;}else{cool++;}
+  if(cool>40){simRunning=false;return;}   // settled — stop animating (kills the flicker)
+  requestAnimationFrame(tick);
+}
+function ptr(e){const m=svg.getScreenCTM().inverse(),p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(m);}
+function startDrag(e,i){e.preventDefault();drag=NODES[i];selectNode(i);kick();
+  const mv=ev=>{const r=ptr(ev);drag.x=r.x;drag.y=r.y;drag.vx=drag.vy=0;kick();};
+  const up=()=>{drag=null;removeEventListener('pointermove',mv);removeEventListener('pointerup',up);};
+  addEventListener('pointermove',mv);addEventListener('pointerup',up);}
+function selectNode(i){Array.from(gN.children).forEach((gg,k)=>gg.classList.toggle('sel',k===i));const n=NODES[i];const cfg=NT[n.t]||NT.file;selectedId=n.id;
+  let kv='';for(const k in n.data)kv+=`<span class="k">${esc(k)}</span><span class="v">${esc(n.data[k])}</span>`;
+  $('#inspector').innerHTML=`<span class="insp-type" style="background:var(--surface-3);color:${cfg.c}"><span style="width:8px;height:8px;border-radius:50%;background:${cfg.c};display:inline-block"></span>${cfg.label}</span><p class="insp-name">${esc(n.id)}</p><div class="kv">${kv}</div><div id="node-actions"></div>`;
+  loadNodeActions(n);}
+async function loadNodeActions(n){
+  const el=$('#node-actions'); if(!el) return;
+  const [acts,nleads]=await Promise.all([
+    A().node_actions(ENG, n.id, n.t, n.data||{}),
+    (A().node_leads?A().node_leads(ENG, n.id, n.t, n.data||{}):Promise.resolve([]))]);
+  const leadHtml=(nleads&&nleads.length)?('<p class="scoped">leads — where to dig next</p>'+nleads.map(leadCard).join('')):'';
+  if((!acts||!acts.length)&&!leadHtml){el.innerHTML=''; return;}
+  if(!acts||!acts.length){el.innerHTML=leadHtml; return;}
+  el.innerHTML='<p class="scoped">actions — advance the graph</p>'+acts.map(a=>{
+    const tier=`<span class="pill ${a.tier}">${a.tier}</span>`;
+    const stat=a.last_status?`<span class="pill ${a.last_status==='done'?'ok':a.last_status==='error'?'exploit':'ghost'}">${esc(a.last_status)}</span>`:'';
+    let btns='';
+    if(a.runnable){
+      if(!a.ok) btns=`<button class="btn" disabled>Run</button><span class="warnmsg">${esc(a.reason||'blocked')}</span>`;
+      else if(a.needs_approval) btns=`<button class="btn approve" data-na="${a.id}" data-appr="1">Approve &amp; run</button>`;
+      else btns=`<button class="btn run" data-na="${a.id}">Run</button>`;
+    }
+    if(a.output_path) btns+=`<button class="btn ghost" data-out="${encodeURIComponent(a.output_path)}">output</button>`;
+    return `<div class="sug"><div class="sh"><span class="stt">${esc(a.label)}</span><span>${tier}${stat}</span></div>
+      <div class="rat">${esc(a.rationale||'')}</div><div class="cmd">${esc(a.cmd)}</div><div class="acts">${btns||'<span class="warnmsg" style="color:var(--text-3)">done</span>'}</div></div>`;
+  }).join('')+leadHtml;
+  el.querySelectorAll('[data-na]').forEach(b=>b.onclick=()=>runNodeAction(n,b.dataset.na,!!b.dataset.appr));
+  el.querySelectorAll('[data-out]').forEach(b=>b.onclick=()=>showOutput(b.dataset.out));
+}
+async function showOutput(enc){
+  const path=decodeURIComponent(enc);
+  const r=await A().read_output(path);
+  openConsole();
+  if(r.error){clog('<span class="r">'+esc(r.error)+'</span>',true);return;}
+  clog('<span class="a">output · '+esc(r.path)+(r.truncated?' (truncated — open the file)':'')+'</span>',true);
+  clog(esc(r.text||'(empty)'));
+  if(r.truncated) clog('<span class="a">… showing first '+r.text.length+' bytes of '+r.size+' — file: '+esc(r.path)+'</span>');
+  $('#console-title').textContent='output — '+path.split('/').pop();
+}
+async function runNodeAction(n,actionId,approve){
+  openConsole(); clog('<span class="a">▶ '+esc(n.id)+' · '+esc(actionId)+'</span>',true);
+  $('#console-title').textContent='▶ '+actionId+' on '+n.id+' — running';
+  const r=await A().run_node_action(ENG, n.id, n.t, n.data||{}, actionId, approve);
+  clog('<span class="'+(r.status==='done'?'g':'r')+'">— '+esc(actionId)+' '+esc(r.status)+(r.reason?': '+esc(r.reason):'')+'</span>');
+  $('#console-title').textContent=actionId+' — '+r.status; say(actionId+' → '+r.status);
+  await refresh(true);
+  const idx=NODES.findIndex(x=>x.id===n.id); if(idx>=0) selectNode(idx);
+}
+function renderLegend(){const lg=$('#legend');lg.innerHTML='';
+  Object.entries(NT).forEach(([t,cfg])=>{if(!NODES.some(n=>n.t===t))return;const el=document.createElement('span');el.className='lg'+(hidden.has(t)?' off':'');
+    el.innerHTML=`<span class="d" style="background:${cfg.c}"></span>${cfg.label}`;el.onclick=()=>{el.classList.toggle('off');hidden.has(t)?hidden.delete(t):hidden.add(t);};lg.append(el);});}
+
+// ── drawers / tabs / ws ──────────────────────────────
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));t.classList.add('on');$(`[data-view="${t.dataset.v}"]`).classList.add('on');});
+$('#theme').onclick=()=>{const c=root.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');root.setAttribute('data-theme',c==='dark'?'light':'dark');};
+function toggleDrawer(id,btn){const d=$(id),open=d.classList.toggle('open');btn.classList.toggle('on',open);$('#backdrop').classList.toggle('on',$('#d-console').classList.contains('open'));}
+$('#t-vars').onclick=()=>toggleDrawer('#d-vars',$('#t-vars'));
+$('#t-copilot').onclick=()=>toggleDrawer('#d-copilot',$('#t-copilot'));
+$('#t-console').onclick=()=>toggleDrawer('#d-console',$('#t-console'));
+function openConsole(){$('#d-console').classList.add('open');$('#t-console').classList.add('on');$('#backdrop').classList.add('on');}
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const d=b.closest('.drawer');d.classList.remove('open');({'d-vars':'t-vars','d-copilot':'t-copilot','d-console':'t-console'})[d.id]&&$('#'+({'d-vars':'t-vars','d-copilot':'t-copilot','d-console':'t-console'})[d.id]).classList.remove('on');$('#backdrop').classList.toggle('on',$('#d-console').classList.contains('open'));});
+$('#backdrop').onclick=()=>{$('#d-console').classList.remove('open');$('#t-console').classList.remove('on');$('#backdrop').classList.remove('on');};
+function clog(html,clear){const c=$('#clog');if(clear)c.innerHTML='';c.insertAdjacentHTML('beforeend',(c.innerHTML&&!clear?'\n':'')+html);c.scrollTop=c.scrollHeight;}
+window.__console=(line)=>clog(esc(line));   // Python (executor) pushes console lines here
+// boot once the pywebview bridge is ready
+if(window.pywebview&&window.pywebview.api) boot();
+else window.addEventListener('pywebviewready',boot);
+</script>
+</body></html>

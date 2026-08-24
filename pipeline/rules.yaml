@@ -1,0 +1,496 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Unified rule KB — the single fact→action dependency web (RULE-SCHEMA.md).
+# Replaces the old web-recon.yaml (target-level) + node-actions.yaml (per-node).
+# Loaded by app/engine.py; surfaced by pipeline.suggest (scope: engagement) and
+# node_actions.applicable (scope: node). A rule may be BOTH.
+#
+#   scope:   [engagement] | [node] | [node, engagement]
+#   node:    {type: domain|sub|svc|file|find, match: <svc-alias|substring>}  (node scope)
+#   when:    predicates, ALL must hold; {any_of: [...]} is an OR  (grammar in engine.py)
+#   tier:    passive (auto) | active (Run) | exploit (Approve)
+#   then:    advisory "→ Дальше" next-rule ids (co-pilot hint, rendered, not gating)
+#   kb:      exploit-db | nuclei | default-creds | cve   (a "search-a-knowledge-DB" rule)
+#   hint:    true = co-pilot lead only, never executed (no cmd) — makes the frontier complete
+#   Placeholders in node cmds: {value} {host} {path} {service}. $VARS from context.
+# ─────────────────────────────────────────────────────────────────────────────
+rules:
+
+# ══ RECON (engagement / target-level) ═══════════════════════════════════════
+  - id: resolve-ip
+    scope: [engagement]
+    phase: recon
+    title: "Resolve domain → $IP"
+    tier: passive
+    when: [var:DOMAIN]
+    cmd: "dig +short A $DOMAIN | head -1 | tee $WORK/ip.txt"
+    parser: dig_a
+    produces: [var:IP]
+    then: [nmap-fast, gau]
+    note: "00-Setup-Variables"
+    rationale: "Domain known but $IP not set — resolve the A record so scanners have a target."
+
+  - id: subfinder
+    scope: [engagement]
+    phase: recon
+    title: "Enumerate subdomains"
+    tier: passive
+    when: [var:DOMAIN]
+    cmd: "subfinder -d $DOMAIN -silent -o $WORK/subs.txt"
+    parser: subfinder
+    produces: [asset:subdomain, artifact:subs]
+    then: [httpx-live]
+    note: "Recon/Subdomain-Enumeration"
+    rationale: "Expand the attack surface: every subdomain is another way in."
+
+  - id: gau
+    scope: [engagement]
+    phase: recon
+    title: "Harvest URLs from web archives"
+    tier: passive
+    when: [var:DOMAIN]
+    cmd: "gau $DOMAIN | tee $WORK/urls-all.txt"
+    parser: gau_urls
+    produces: [artifact:urls]
+    then: [extract-params, grep-sensitive]
+    note: "Recon/URL-Harvesting"
+    rationale: "Archived URLs surface old params, backups and hidden endpoints for free."
+
+  - id: whois
+    scope: [engagement]
+    phase: recon
+    title: "WHOIS lookup"
+    tier: passive
+    when: [var:DOMAIN]
+    cmd: "whois $DOMAIN | tee $WORK/whois.txt"
+    parser: generic_lines
+    produces: [artifact:output]
+    note: "Recon/Passive-OSINT"
+    rationale: "Registrar, org, creation date and name servers — free ownership/infra intel."
+
+  - id: dns-records
+    scope: [engagement]
+    phase: recon
+    title: "DNS records (NS / MX / TXT)"
+    tier: passive
+    when: [var:DOMAIN]
+    cmd: "(echo '# NS'; dig +short NS $DOMAIN; echo '# MX'; dig +short MX $DOMAIN; echo '# TXT'; dig +short TXT $DOMAIN) | tee $WORK/dns.txt"
+    parser: dig_dns
+    produces: [obs:dns]
+    note: "Recon/Passive-OSINT"
+    rationale: "Mail/name servers and TXT (SPF/verifications) reveal third-party services to pivot from."
+
+  - id: httpx-live
+    scope: [engagement]
+    phase: recon
+    title: "Probe subdomains for live hosts"
+    tier: active
+    when: [artifact:subs]
+    cmd: "httpx -json -silent -l $WORK/subs.txt -o $WORK/subs-live.jsonl"
+    parser: httpx_json
+    produces: [asset:subdomain, artifact:live]
+    note: "Tools/httpx"
+    rationale: "Filter the subdomain list down to what actually responds."
+
+  - id: whatweb
+    scope: [engagement]
+    phase: recon
+    title: "Fingerprint web tech / CMS"
+    tier: active
+    when: [var:URL]
+    cmd: "whatweb -a3 --log-json=$WORK/whatweb.json $URL"
+    parser: whatweb_tech
+    produces: [obs:tech, obs:cms]
+    then: [searchsploit, nuclei]
+    note: "Recon/Web-Fingerprinting"
+    rationale: "Server/framework/CMS + version → the key to targeted CVEs and CMS scanners."
+
+# ══ SCANNING (engagement) ════════════════════════════════════════════════════
+  - id: nmap-fast
+    scope: [engagement]
+    phase: scanning
+    title: "Scan common ports + versions"
+    tier: active
+    when: [var:IP]
+    cmd: "nmap -Pn -n -T4 --top-ports 3000 --open -sV $IP -oX $WORK/allports.xml"
+    parser: nmap_xml
+    produces: [service]
+    then: [nmap-deep]
+    note: "Recon/Port-Scanning-Nmap"
+    rationale: "Top ports + versions in one pass — practical for remote hosts."
+
+  - id: nmap-deep
+    scope: [engagement]
+    phase: scanning
+    title: "Service + version detection on open ports"
+    tier: active
+    when: [var:IP, port:any]
+    cmd: "nmap -p$PORTS -sCV -Pn $IP -oX $WORK/deep.xml"
+    parser: nmap_xml
+    produces: [service]
+    then: [ffuf-dirs, smb-enum, searchsploit]
+    note: "Tools/nmap"
+    rationale: "Versions are the key to CVEs — fingerprint each open port."
+
+  - id: smb-enum
+    scope: [engagement]
+    phase: scanning
+    title: "Enumerate SMB shares (445 open)"
+    tier: active
+    when: [var:IP, port:445]
+    cmd: "netexec smb $IP -u '' -p '' --shares"
+    parser: generic_lines
+    then: [hint-smb-ad]
+    note: "Network/SMB-Enumeration"
+    rationale: "Null-session shares and users are a classic foothold when 445 is open."
+
+  - id: searchsploit
+    scope: [engagement]
+    phase: scanning
+    title: "Match versions → Exploit-DB"
+    tier: passive
+    kb: exploit-db
+    when: [any_of: [service:any, tech:any], version:any]
+    cmd: "searchsploit --json $PRODUCTS | tee $WORK/searchsploit.json"
+    parser: searchsploit_json
+    produces: [finding]
+    then: [hint-cve]
+    note: "Tools/searchsploit"
+    rationale: "Compare found service/tech versions against the local Exploit-DB → candidate leads (offline, passive)."
+
+# ══ CONTENT / PARAMS (engagement) ════════════════════════════════════════════
+  - id: ffuf-dirs
+    scope: [engagement]
+    phase: content
+    title: "Directory content discovery"
+    tier: active
+    when: [var:URL, port:80]
+    cmd: "ffuf -w $DIRLIST -u $URL/FUZZ -mc 200,301,302,401,403 -of json -o $WORK/ffuf.json"
+    parser: ffuf_json
+    produces: [artifact:ffuf, finding]
+    then: [nuclei]
+    note: "Web/Content-Discovery"
+    rationale: "Hidden paths (/admin, /.git, /api) are where the real endpoints live."
+
+  - id: nuclei
+    scope: [engagement]
+    phase: web-vulns
+    title: "Templated vulnerability scan"
+    tier: active
+    kb: nuclei
+    when: [var:URL, port:80]
+    cmd: "nuclei -u $URL -jsonl -o $WORK/nuclei.jsonl"
+    parser: nuclei_jsonl
+    produces: [finding]
+    note: "Tools/nuclei"
+    rationale: "Cheap coverage of known CVEs and misconfigurations across the app (template KB)."
+
+  - id: arjun
+    scope: [engagement, node]
+    node: {type: file, match: param-names}
+    phase: content
+    title: "Discover hidden parameters (arjun)"
+    tier: active
+    when: [artifact:param-names]
+    cmd: "arjun -u $URL -w $WORK/param-names.txt -oT $WORK/arjun.txt"
+    parser: arjun_params
+    produces: [obs:param]
+    then: [sqlmap-test, dalfox-scan]
+    note: "Tools/arjun"
+    rationale: "Params the app accepts but never advertises (debug, user_id) → new injection points."
+
+# ══ WEB-VULN FAN-OUT (node+engagement — the params dead-end resolved) ═════════
+  - id: sqlmap-test
+    scope: [engagement, node]
+    node: {type: file, match: params}
+    phase: web-vulns
+    title: "Test parameter for SQL injection"
+    tier: active
+    when: [var:SQLI_URL]
+    cmd: "sqlmap -u \"$SQLI_URL\" --batch --level 2 --risk 1 --flush-session"
+    parser: sqlmap_txt
+    produces: [finding.class:sqli]
+    then: [sqlmap-dump]
+    note: "Web/SQL-Injection"
+    rationale: "A URL classified as SQLi-likely (id/uid param) — sqlmap probes it non-destructively."
+
+  - id: dalfox-scan
+    scope: [engagement, node]
+    node: {type: file, match: params}
+    phase: web-vulns
+    title: "Scan parameter for XSS"
+    tier: active
+    when: [var:XSS_URL]
+    cmd: "dalfox url \"$XSS_URL\" --format json -o $WORK/dalfox.json"
+    parser: dalfox_json
+    produces: [finding.class:xss]
+    note: "Web/XSS"
+    rationale: "A URL classified as XSS-likely (q/search/name param) — dalfox fuzzes and verifies the PoC."
+
+  - id: lfi-test
+    scope: [engagement, node]
+    node: {type: file, match: params}
+    phase: web-vulns
+    title: "Test parameter for LFI / path traversal"
+    tier: active
+    when: [var:LFI_URL]
+    cmd: "ffuf -w $LFILIST -u \"$LFI_URL\" -mr 'root:.*:0:0:' -of json -o $WORK/lfi.json"
+    parser: lfi_ffuf
+    produces: [finding.class:lfi]
+    then: [hint-lfi-rce]
+    note: "Web/File-Upload-LFI"
+    rationale: "A URL classified as LFI-likely (file/page/include param) — fuzz traversal for /etc/passwd."
+
+  - id: ssrf-test
+    scope: [engagement, node]
+    node: {type: file, match: params}
+    phase: web-vulns
+    title: "Test parameter for SSRF (canary)"
+    tier: active
+    when: [var:SSRF_URL]
+    cmd: "curl -s -m 10 \"$SSRF_URL\" | tee $WORK/ssrf.txt"
+    parser: generic_lines
+    then: [hint-ssrf-cloud]
+    note: "Web/SSRF"
+    rationale: "A URL classified as SSRF-likely (url/next/img param). Point it at a canary/127.0.0.1/169.254.169.254 to confirm."
+
+  - id: sqlmap-dump
+    scope: [engagement, node]
+    node: {type: find, match: sql}
+    phase: exploitation
+    title: "Dump database via SQLi"
+    tier: exploit
+    when: [any_of: [finding.class:sqli, finding:sql], var:SQLI_URL]
+    cmd: "sqlmap -u \"$SQLI_URL\" --batch --dump"
+    parser: sqlmap_loot
+    produces: [loot:hash]
+    then: [hint-crack-reuse]
+    note: "Web/SQL-Injection"
+    rationale: "Confirms and weaponises the SQLi by extracting data — destructive, gated behind Approve."
+
+# ══ NODE actions — recon graph (domain / sub) ════════════════════════════════
+  - id: resolve-domain
+    scope: [node]
+    node: {type: domain}
+    label: "Resolve → IP"
+    tier: passive
+    cmd: "dig +short A {value} | head -3 | tee $WORK/{value}.a.txt"
+    parser: node_resolve
+    note: "Recon/Passive-OSINT"
+    rationale: "A-record(s) become IP nodes grown from this host."
+
+  - id: subs-domain
+    scope: [node]
+    node: {type: domain}
+    label: "Enumerate subdomains"
+    tier: passive
+    cmd: "subfinder -d {value} -silent -o $WORK/{value}.subs.txt"
+    parser: subfinder
+    note: "Recon/Subdomain-Enumeration"
+    rationale: "More subdomains hanging off this domain → new sub nodes."
+
+  - id: portscan-domain
+    scope: [node]
+    node: {type: domain}
+    label: "Scan ports + versions"
+    tier: active
+    cmd: "nmap -Pn -n -T4 --top-ports 2000 --open -sV {value} -oX $WORK/{value}.nmap.xml"
+    parser: nmap_xml
+    note: "Recon/Port-Scanning-Nmap"
+    rationale: "Open services on this host → service nodes."
+
+  - id: whatweb-domain
+    scope: [node]
+    node: {type: domain}
+    label: "Fingerprint web tech"
+    tier: active
+    cmd: "whatweb -a3 --log-json=$WORK/{value}.whatweb.json http://{value}"
+    parser: whatweb_tech
+    note: "Recon/Web-Fingerprinting"
+    rationale: "Server/CMS/version on this host → CVE + CMS-scanner leads."
+
+  - id: resolve-sub
+    scope: [node]
+    node: {type: sub}
+    label: "Resolve → IP"
+    tier: passive
+    cmd: "dig +short A {value} | head -3 | tee $WORK/{value}.a.txt"
+    parser: node_resolve
+    rationale: "Where does this subdomain point? → IP node."
+
+  - id: probe-sub
+    scope: [node]
+    node: {type: sub}
+    label: "Probe HTTP (httpx)"
+    tier: active
+    cmd: "httpx -json -silent -u {value} -o $WORK/{value}.httpx.jsonl"
+    parser: httpx_json
+    rationale: "Is it live? status / title — confirms a live host to dig into."
+
+  - id: portscan-sub
+    scope: [node]
+    node: {type: sub}
+    label: "Scan ports + versions"
+    tier: active
+    cmd: "nmap -Pn -n -T4 --top-ports 2000 --open -sV {value} -oX $WORK/{value}.nmap.xml"
+    parser: nmap_xml
+    rationale: "Open services on this subdomain → service nodes."
+
+# ══ NODE actions — service ═══════════════════════════════════════════════════
+  - id: svc-web-content
+    scope: [node]
+    node: {type: svc, match: http}
+    label: "Directory discovery (ffuf)"
+    tier: active
+    cmd: "ffuf -w $DIRLIST -u http://{host}/FUZZ -mc 200,301,302,401,403 -of json -o $WORK/{host}.ffuf.json"
+    parser: ffuf_json
+    note: "Web/Content-Discovery"
+    rationale: "Hidden paths on this web service → findings."
+
+  - id: svc-nuclei
+    scope: [node]
+    node: {type: svc, match: http}
+    label: "Vuln scan (nuclei)"
+    tier: active
+    kb: nuclei
+    cmd: "nuclei -u http://{host} -jsonl -o $WORK/{host}.nuclei.jsonl"
+    parser: nuclei_jsonl
+    note: "Tools/nuclei"
+    rationale: "Known CVEs / misconfigs on this service → findings."
+
+  - id: svc-smb-shares
+    scope: [node]
+    node: {type: svc, match: smb}
+    label: "SMB shares (null session)"
+    tier: active
+    cmd: "netexec smb {host} -u '' -p '' --shares | tee $WORK/{host}.smb.txt"
+    parser: generic_lines
+    then: [hint-smb-ad]
+    note: "Network/SMB-Enumeration"
+    rationale: "Null-session shares and users on this SMB service."
+
+  - id: svc-match-exploits
+    scope: [node]
+    node: {type: svc}
+    label: "Match version → Exploit-DB"
+    tier: passive
+    kb: exploit-db
+    when: [has:service]
+    cmd: "searchsploit --json \"{service}\" | tee $WORK/sploit.json"
+    parser: searchsploit_json
+    note: "Tools/searchsploit"
+    rationale: "Compare this service version against the local Exploit-DB → candidate leads."
+
+  - id: svc-default-creds
+    scope: [node]
+    node: {type: svc}
+    label: "Try default credentials"
+    tier: passive
+    kb: default-creds
+    hint: true
+    when: [has:service]
+    note: "Tools/hydra"
+    rationale: "Before brute-forcing: check known default creds for {service} (admin:admin, tomcat, db defaults), then hydra/netexec."
+
+# ══ NODE actions — files (URL corpus → params → fan-out) ═════════════════════
+  - id: extract-params
+    scope: [node]
+    node: {type: file, match: urls}
+    label: "Extract param URLs"
+    tier: passive
+    cmd: "grep '=' {path} | sort -u | tee $WORK/params.txt"
+    parser: node_paramsfile
+    note: "Recon/URL-Harvesting"
+    rationale: "Pull URLs with query params out of this list → a params node to dig into."
+
+  - id: grep-sensitive
+    scope: [node]
+    node: {type: file, match: urls}
+    label: "Grep sensitive paths"
+    tier: passive
+    cmd: "grep -iE '\\.(bak|old|sql|env|zip|tar|gz|conf|config|log)(\\?|$)' {path} | sort -u | tee $WORK/sensitive.txt"
+    parser: node_sensitive
+    rationale: "Archived backups / configs / dumps worth fetching by hand."
+
+  - id: param-names
+    scope: [node]
+    node: {type: file, match: params}
+    label: "Unique param names"
+    tier: passive
+    cmd: "grep -oE '[?&][a-zA-Z0-9_]+=' {path} | tr -d '?&=' | sort -u | tee $WORK/param-names.txt"
+    parser: node_paramnames
+    then: [arjun]
+    rationale: "The distinct parameter names in play → what to fuzz/inject (feeds arjun)."
+
+  - id: classify-params
+    scope: [node]
+    node: {type: file, match: params}
+    label: "Classify params → SQLi/XSS/LFI/SSRF/IDOR"
+    tier: passive
+    cmd: "sort -u {path} | tee $WORK/params-sorted.txt"
+    parser: classify_params
+    produces: [var:SQLI_URL, var:XSS_URL, var:LFI_URL, var:SSRF_URL, var:IDOR_URL, obs:param]
+    then: [sqlmap-test, dalfox-scan, lfi-test, ssrf-test]
+    note: "Recon/URL-Harvesting"
+    rationale: "Route each param URL to the right test by name (id→SQLi, q→XSS, file→LFI, url→SSRF, uuid→IDOR). Resolves the params dead-end."
+
+# ══ CO-PILOT LEADS (hint-only — no command, complete the frontier) ═══════════
+  - id: hint-smb-ad
+    scope: [engagement]
+    phase: network
+    title: "→ SMB / Active-Directory workflow"
+    tier: passive
+    hint: true
+    when: [any_of: [service:smb, port:445]]
+    note: "Network/SMB-Enumeration"
+    rationale: "445 open → enum4linux-ng, null-session shares, users → if domain: BloodHound / Kerberoast / AS-REP (Network/Active-Directory)."
+
+  - id: hint-crack-reuse
+    scope: [engagement]
+    phase: exploitation
+    title: "→ Crack loot → reuse credentials"
+    tier: passive
+    hint: true
+    when: [loot:hash]
+    note: "Tools/Password-Cracking"
+    rationale: "Dumped hashes → hashid → hashcat/john → reuse plaintext on login / SSH / SMB / RDP (password reuse is the fastest pivot)."
+
+  - id: hint-lfi-rce
+    scope: [engagement]
+    phase: exploitation
+    title: "→ Escalate LFI to RCE"
+    tier: passive
+    hint: true
+    when: [finding.class:lfi]
+    note: "Web/File-Upload-LFI"
+    rationale: "LFI confirmed → log poisoning, php://filter source read, /etc/passwd user list, ~/.ssh/id_rsa, app config DB creds."
+
+  - id: hint-ssrf-cloud
+    scope: [engagement]
+    phase: exploitation
+    title: "→ SSRF to internal / cloud metadata"
+    tier: passive
+    hint: true
+    when: [finding.class:ssrf]
+    note: "Web/SSRF"
+    rationale: "SSRF confirmed → 127.0.0.1/localhost admin, then 169.254.169.254/latest/meta-data/iam → AWS creds (Cloud/Cloud-Pentest)."
+
+  - id: hint-cve
+    scope: [engagement]
+    phase: web-vulns
+    title: "→ Map version → CVE → PoC"
+    tier: passive
+    hint: true
+    kb: cve
+    when: [any_of: [tech:any, version:any]]
+    note: "Methodology/3-Exploitation"
+    rationale: "For each product+version: map to CVE ids, read the PoC (searchsploit -x), verify before weaponising."
+
+  - id: hint-privesc
+    scope: [engagement]
+    phase: post-exploitation
+    title: "→ Privilege escalation path"
+    tier: passive
+    hint: true
+    when: [os:any]
+    note: "Post-Exploitation/Linux-PrivEsc"
+    rationale: "OS known → linux: sudo -l / SUID / capabilities / cron (GTFOBins); windows: winPEAS / SeImpersonate potato / unquoted service."
