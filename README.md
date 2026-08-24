@@ -1,10 +1,24 @@
 # ReconCockpit
 
-Deterministic cockpit for driving the [Pentest-Vault](../Pentest-Vault) pipeline —
-**no LLM in the core**. It holds session variables, suggests the next step from a
-preset pipeline (with the command pre-filled), runs the tool (active steps on a Run,
-exploit steps only on Approve), parses the output into structured facts, and renders
-a board / Obsidian-style graph / findings / timeline.
+A desktop cockpit that turns a penetration-testing recon workflow into a repeatable,
+auditable pipeline — **with no LLM in the core**, because a security finding has to be
+reproducible, not plausible.
+
+It holds your session variables, suggests the next step from a preset pipeline (with the
+command already filled in), runs the tool (active steps on **Run**, destructive steps only
+on **Approve**), parses the output into structured facts, and renders the engagement as a
+board / Obsidian-style graph / findings list / timeline.
+
+The pipeline logic lives in one YAML knowledge base, so adding a technique is a data
+change, not a code change. Built as a native desktop app (pywebview) over a Python
+stdlib + SQLite core — no server, no cloud, nothing leaves the machine.
+
+**Why it exists:** recon is a long chain of tools where the hard part is remembering what
+to run next and keeping the results straight. This encodes that chain once and drives it
+deterministically, so the operator decides *whether* to act and the cockpit handles
+*what comes next*.
+
+The companion note base it draws its methodology from is a separate project.
 
 ## Run
 ```bash
